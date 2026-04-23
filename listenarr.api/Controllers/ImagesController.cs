@@ -1325,6 +1325,7 @@ namespace Listenarr.Api.Controllers
                 return StatusCode(500, new { message = "Error deleting image" });
             }
         }
+
     }
 }
 

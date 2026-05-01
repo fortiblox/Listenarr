@@ -85,7 +85,8 @@ namespace Listenarr.Api.Tests
                 new Mock<IDownloadRepository>().Object,
                 new Mock<IRootFolderRepository>().Object,
                 mockFileNamingService.Object,
-                mockScanQueue.Object);
+                applicationPathService: Mock.Of<IApplicationPathService>(service => service.ContentRootPath == System.IO.Directory.GetCurrentDirectory()),
+                scanQueueService: mockScanQueue.Object);
 
             // Get the private method using reflection
             var method = typeof(LibraryController).GetMethod("ComputeAudiobookBaseDirectoryFromPattern",
@@ -150,7 +151,8 @@ namespace Listenarr.Api.Tests
                 new Mock<IDownloadRepository>().Object,
                 new Mock<IRootFolderRepository>().Object,
                 mockFileNamingService.Object,
-                mockScanQueue.Object);
+                applicationPathService: Mock.Of<IApplicationPathService>(service => service.ContentRootPath == System.IO.Directory.GetCurrentDirectory()),
+                scanQueueService: mockScanQueue.Object);
 
             // Get the private method using reflection
             var method = typeof(LibraryController).GetMethod("ComputeAudiobookBaseDirectoryFromPattern",

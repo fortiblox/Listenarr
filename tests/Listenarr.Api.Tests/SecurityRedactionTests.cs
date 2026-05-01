@@ -25,6 +25,7 @@ using Moq;
 using Moq.Protected;
 using Xunit;
 using Listenarr.Api.Services;
+using Listenarr.Domain.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using System.Text.Json;
@@ -181,7 +182,7 @@ namespace Listenarr.Api.Tests
                     }
                 }));
 
-            var controller = new Controllers.DiscordController(mockConfig.Object, mockFactory.Object, mockLogger.Object, Mock.Of<IDiscordBotService>(), Mock.Of<IProcessRunner>());
+            var controller = new Controllers.DiscordController(mockConfig.Object, mockFactory.Object, mockLogger.Object, Mock.Of<IDiscordBotService>(), Mock.Of<IProcessRunner>(), Mock.Of<IApplicationPathService>());
 
             // Act
             await controller.GetStatus();

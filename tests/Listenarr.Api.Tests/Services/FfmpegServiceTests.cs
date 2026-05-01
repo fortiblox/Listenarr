@@ -1,4 +1,5 @@
 using Listenarr.Api.Services;
+using Listenarr.Domain.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -31,7 +32,8 @@ namespace Listenarr.Api.Tests.Services
             var ffmpegService = new FfmpegService(
                 new Mock<ILogger<FfmpegService>>().Object,
                 provider.GetRequiredService<IStartupConfigService>(),
-                provider.GetRequiredService<IProcessRunner>());
+                provider.GetRequiredService<IProcessRunner>(),
+                Mock.Of<IApplicationPathService>(service => service.FfmpegRootPath == ffmpegDirectory));
 
             var ffprobePath = await ffmpegService.EnsureFfprobeInstalledAsync();
 

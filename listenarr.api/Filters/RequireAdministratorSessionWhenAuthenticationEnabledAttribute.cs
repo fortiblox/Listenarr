@@ -34,9 +34,16 @@ namespace Listenarr.Api.Filters
 
     public sealed class RequireAdministratorSessionWhenAuthenticationEnabledFilter : IAsyncActionFilter
     {
+        private readonly IAuthenticationRequirementService _authenticationRequirementService;
+
+        public RequireAdministratorSessionWhenAuthenticationEnabledFilter(IAuthenticationRequirementService authenticationRequirementService)
+        {
+            _authenticationRequirementService = authenticationRequirementService;
+        }
+
         public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
         {
-            if (!SecurityRequestUtils.IsAuthenticationRequired(context.HttpContext))
+            if (!_authenticationRequirementService.IsAuthenticationRequired())
             {
                 await next();
                 return;

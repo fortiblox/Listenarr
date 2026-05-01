@@ -228,7 +228,7 @@ namespace Listenarr.Api.Tests
 
             var nextWasCalled = false;
             var authenticationRequirementService = Mock.Of<IAuthenticationRequirementService>(service =>
-                service.IsAuthenticationRequired() == false);
+                !service.IsAuthenticationRequired());
 
             await new RequireApiKeyManagementAccessFilter(authenticationRequirementService).OnActionExecutionAsync(
                 filterContext,

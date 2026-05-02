@@ -19,6 +19,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Listenarr.Api.Services;
+using Listenarr.Api.Services.ImportLists;
 using Listenarr.Api.Services.Metadata;
 
 namespace Listenarr.Api.Extensions
@@ -70,6 +71,9 @@ namespace Listenarr.Api.Extensions
 
             // Register background service for syncing monitored series catalogs
             services.AddHostedService<SeriesMonitoringBackgroundService>();
+
+            // Register background service for periodic import-list syncs
+            services.AddHostedService<ImportListSyncBackgroundService>();
 
             // Background installer for ffprobe - run in background so startup isn't blocked
             services.AddHostedService<FfmpegInstallBackgroundService>();

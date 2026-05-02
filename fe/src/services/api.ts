@@ -60,6 +60,15 @@ import type {
   RenamePreview,
   RenameOperation,
   RenameResult,
+  ImportList,
+  CreateImportListRequest,
+  UpdateImportListRequest,
+  ImportListSchema,
+  ImportListSyncLog,
+  ImportListTestResponse,
+  FilterProfile,
+  CreateFilterProfileRequest,
+  UpdateFilterProfileRequest,
 } from '@/types'
 import {
   getStartupConfigCached,
@@ -1962,6 +1971,95 @@ class ApiService {
     })
   }
 
+  // ---------- Import Lists ----------
+  async getImportLists(): Promise<ImportList[]> {
+    return this.request<ImportList[]>('/importlist')
+  }
+
+  async getImportListById(id: number): Promise<ImportList> {
+    return this.request<ImportList>(`/importlist/${id}`)
+  }
+
+  async createImportList(request: CreateImportListRequest): Promise<ImportList> {
+    return this.request<ImportList>('/importlist', {
+      method: 'POST',
+      body: JSON.stringify(request),
+    })
+  }
+
+  async updateImportList(id: number, request: UpdateImportListRequest): Promise<ImportList> {
+    return this.request<ImportList>(`/importlist/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(request),
+    })
+  }
+
+  async deleteImportList(id: number): Promise<void> {
+    return this.request<void>(`/importlist/${id}`, {
+      method: 'DELETE',
+    })
+  }
+
+  async testImportList(request: CreateImportListRequest): Promise<ImportListTestResponse> {
+    return this.request<ImportListTestResponse>('/importlist/test', {
+      method: 'POST',
+      body: JSON.stringify(request),
+    })
+  }
+
+  async testSavedImportList(id: number): Promise<ImportListTestResponse> {
+    return this.request<ImportListTestResponse>(`/importlist/${id}/test`, {
+      method: 'POST',
+    })
+  }
+
+  async syncImportList(id: number): Promise<{ syncLogId: number }> {
+    return this.request<{ syncLogId: number }>(`/importlist/${id}/sync`, {
+      method: 'POST',
+    })
+  }
+
+  async getImportListLogs(id: number): Promise<ImportListSyncLog[]> {
+    return this.request<ImportListSyncLog[]>(`/importlist/${id}/logs`)
+  }
+
+  async getImportListSchema(): Promise<ImportListSchema[]> {
+    return this.request<ImportListSchema[]>('/importlist/schema')
+  }
+
+  // ---------- Filter Profiles ----------
+  async getFilterProfiles(): Promise<FilterProfile[]> {
+    return this.request<FilterProfile[]>('/filterprofile')
+  }
+
+  async getFilterProfileById(id: number): Promise<FilterProfile> {
+    return this.request<FilterProfile>(`/filterprofile/${id}`)
+  }
+
+  async getDefaultFilterProfile(): Promise<FilterProfile> {
+    return this.request<FilterProfile>('/filterprofile/default')
+  }
+
+  async createFilterProfile(request: CreateFilterProfileRequest): Promise<FilterProfile> {
+    return this.request<FilterProfile>('/filterprofile', {
+      method: 'POST',
+      body: JSON.stringify(request),
+    })
+  }
+
+  async updateFilterProfile(id: number, request: UpdateFilterProfileRequest): Promise<FilterProfile> {
+    return this.request<FilterProfile>(`/filterprofile/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(request),
+    })
+  }
+
+  async deleteFilterProfile(id: number): Promise<void> {
+    return this.request<void>(`/filterprofile/${id}`, {
+      method: 'DELETE',
+    })
+  }
+
   // Antiforgery token for SPA (calls /api/vX/antiforgery/token endpoint)
   async fetchAntiforgeryToken(headersToUse?: Record<string, string>): Promise<string | null> {
     try {
@@ -2224,6 +2322,31 @@ export const updateQualityProfile = (id: number, profile: Partial<QualityProfile
 export const deleteQualityProfile = (id: number) => apiService.deleteQualityProfile(id)
 export const scoreSearchResults = (profileId: number, searchResults: SearchResult[]) =>
   apiService.scoreSearchResults(profileId, searchResults)
+
+// Import list helpers
+export const getImportLists = () => apiService.getImportLists()
+export const getImportListById = (id: number) => apiService.getImportListById(id)
+export const createImportList = (request: CreateImportListRequest) =>
+  apiService.createImportList(request)
+export const updateImportList = (id: number, request: UpdateImportListRequest) =>
+  apiService.updateImportList(id, request)
+export const deleteImportList = (id: number) => apiService.deleteImportList(id)
+export const testImportList = (request: CreateImportListRequest) =>
+  apiService.testImportList(request)
+export const testSavedImportList = (id: number) => apiService.testSavedImportList(id)
+export const syncImportList = (id: number) => apiService.syncImportList(id)
+export const getImportListLogs = (id: number) => apiService.getImportListLogs(id)
+export const getImportListSchema = () => apiService.getImportListSchema()
+
+// Filter profile helpers
+export const getFilterProfiles = () => apiService.getFilterProfiles()
+export const getFilterProfileById = (id: number) => apiService.getFilterProfileById(id)
+export const getDefaultFilterProfile = () => apiService.getDefaultFilterProfile()
+export const createFilterProfile = (request: CreateFilterProfileRequest) =>
+  apiService.createFilterProfile(request)
+export const updateFilterProfile = (id: number, request: UpdateFilterProfileRequest) =>
+  apiService.updateFilterProfile(id, request)
+export const deleteFilterProfile = (id: number) => apiService.deleteFilterProfile(id)
 
 // Download client helpers
 export const testDownloadClient = (config: Partial<DownloadClientConfiguration>) =>

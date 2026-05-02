@@ -47,6 +47,8 @@ namespace Listenarr.Domain.Models
         public string? Version { get; set; }
         public bool Explicit { get; set; }
         public bool Abridged { get; set; }
+        public double? AverageRating { get; set; }
+        public int? NumRatings { get; set; }
         // Legacy fields for compatibility
         public string? Author { get; set; }
         public string? Narrator { get; set; }

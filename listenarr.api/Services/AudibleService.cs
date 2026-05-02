@@ -1047,8 +1047,80 @@ namespace Listenarr.Api.Services
                 ContentType = GetString(product, "content_type"),
                 ContentDeliveryType = GetString(product, "content_delivery_type"),
                 EpisodeType = GetString(product, "episode_type"),
-                Sku = GetString(product, "sku")
+                Sku = GetString(product, "sku"),
+                AverageRating = GetRatingAverage(product),
+                NumRatings = GetRatingNumRatings(product)
             };
+        }
+
+        /// <summary>
+        /// Audible's <c>rating</c> response group returns a shape like
+        /// <c>rating.overall_distribution.{ average_rating: number|string, num_ratings: number }</c>.
+        /// Both fields are optional (new/unreviewed titles lack them). The average is sometimes
+        /// returned as a string so we parse defensively.
+        /// </summary>
+        private static double? GetRatingAverage(JsonElement product)
+        {
+            if (!TryGetRatingOverallDistribution(product, out var distribution))
+            {
+                return null;
+            }
+
+            if (!distribution.TryGetProperty("average_rating", out var averageRating))
+            {
+                return null;
+            }
+
+            return averageRating.ValueKind switch
+            {
+                JsonValueKind.Number when averageRating.TryGetDouble(out var value) => value,
+                JsonValueKind.String when double.TryParse(
+                    averageRating.GetString(),
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out var parsed) => parsed,
+                _ => null
+            };
+        }
+
+        private static int? GetRatingNumRatings(JsonElement product)
+        {
+            if (!TryGetRatingOverallDistribution(product, out var distribution))
+            {
+                return null;
+            }
+
+            if (!distribution.TryGetProperty("num_ratings", out var numRatings))
+            {
+                return null;
+            }
+
+            return numRatings.ValueKind switch
+            {
+                JsonValueKind.Number when numRatings.TryGetInt32(out var value) => value,
+                JsonValueKind.String when int.TryParse(
+                    numRatings.GetString(),
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture,
+                    out var parsed) => parsed,
+                _ => null
+            };
+        }
+
+        private static bool TryGetRatingOverallDistribution(JsonElement product, out JsonElement distribution)
+        {
+            distribution = default;
+            if (product.ValueKind != JsonValueKind.Object ||
+                !product.TryGetProperty("rating", out var rating) ||
+                rating.ValueKind != JsonValueKind.Object ||
+                !rating.TryGetProperty("overall_distribution", out var overall) ||
+                overall.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            distribution = overall;
+            return true;
         }
 
         private static AudibleSearchResult? MapBookResponseToSearchResult(AudibleBookResponse book)
@@ -2187,6 +2259,8 @@ namespace Listenarr.Api.Services
         public string? ContentDeliveryType { get; set; }
         public string? EpisodeType { get; set; }
         public string? Sku { get; set; }
+        public double? AverageRating { get; set; }
+        public int? NumRatings { get; set; }
     }
 
     public class AudibleAuthor { public string? Asin { get; set; } public string? Name { get; set; } public string? Region { get; set; } }

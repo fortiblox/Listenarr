@@ -69,6 +69,11 @@ namespace Listenarr.Infrastructure.Extensions
             services.AddScoped<IRootFolderRepository, EfRootFolderRepository>();
             services.AddScoped<IDownloadHistoryRepository, DownloadHistoryRepository>();
 
+            // Import-list feature repositories
+            services.AddScoped<IImportListRepository, EfImportListRepository>();
+            services.AddScoped<IFilterProfileRepository, EfFilterProfileRepository>();
+            services.AddScoped<IImportListSyncLogRepository, EfImportListSyncLogRepository>();
+
             return services;
         }
     }

@@ -14,13 +14,20 @@ EXPOSE 4545
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
+
+# Layer-cache friendly restore: copy the full set of inputs MSBuild actually
+# needs to resolve `TargetFramework`, package versions, and project references,
+# then run restore once. Only re-runs the restore layer when one of these files
+# actually changes.
+COPY ["global.json", "./"]
 COPY ["Directory.Build.props", "./"]
 COPY ["Directory.Packages.props", "./"]
-COPY ["listenarr.api/Listenarr.Api.csproj", "listenarr.api/"]
 COPY ["listenarr.domain/Listenarr.Domain.csproj", "listenarr.domain/"]
 COPY ["listenarr.application/Listenarr.Application.csproj", "listenarr.application/"]
 COPY ["listenarr.infrastructure/Listenarr.Infrastructure.csproj", "listenarr.infrastructure/"]
+COPY ["listenarr.api/Listenarr.Api.csproj", "listenarr.api/"]
 RUN dotnet restore "listenarr.api/Listenarr.Api.csproj"
+
 COPY . .
 WORKDIR "/src/listenarr.api"
 # Ensure Node.js is available in the build image so MSBuild targets that run

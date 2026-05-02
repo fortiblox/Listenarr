@@ -1085,3 +1085,147 @@ export interface RenameResult {
   error?: string
   renamedFiles: FileRenameResultItem[]
 }
+
+/* ---------------------------------------------------------------------------
+ * Import Lists + Filter Profiles
+ * -------------------------------------------------------------------------*/
+
+/**
+ * A configured import list that periodically fetches items from an external
+ * source (e.g. a Goodreads list) and adds them to the Listenarr library.
+ *
+ * The `settings` bag is opaque to the frontend and varies per `providerType`;
+ * the field matrix is discovered via `GET /importlist/schema`.
+ */
+export interface ImportList {
+  id: number
+  name: string
+  providerType: string
+  isEnabled: boolean
+  shouldMonitor: boolean
+  qualityProfileId: number
+  filterProfileId: number
+  rootFolderPath: string
+  syncIntervalHours: number
+  settings: Record<string, unknown>
+  lastSyncedAt?: string | null
+  lastSuccessfulSyncAt?: string | null
+  lastError?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CreateImportListRequest {
+  name: string
+  providerType: string
+  isEnabled: boolean
+  shouldMonitor: boolean
+  qualityProfileId: number
+  filterProfileId: number
+  rootFolderPath: string
+  syncIntervalHours: number
+  settings: Record<string, unknown>
+}
+
+export type UpdateImportListRequest = CreateImportListRequest
+
+/** Field kinds understood by the dynamic per-provider settings renderer. */
+export type ImportListSettingFieldType = 'int' | 'string' | 'bool' | 'select'
+
+export interface ImportListSettingFieldOption {
+  value: string | number | boolean
+  label: string
+}
+
+export interface ImportListSettingField {
+  name: string
+  label: string
+  helpText?: string
+  type: ImportListSettingFieldType
+  required: boolean
+  defaultValue?: unknown
+  options?: ImportListSettingFieldOption[]
+}
+
+export interface ImportListSchema {
+  providerType: string
+  displayName: string
+  settingsFields: ImportListSettingField[]
+}
+
+export interface ImportListSyncLog {
+  id: number
+  importListId: number
+  startedAt: string
+  completedAt?: string | null
+  fetched: number
+  added: number
+  exists: number
+  filtered: number
+  missed: number
+  failed: number
+  succeeded: boolean
+  errorMessage?: string | null
+}
+
+export interface ImportListTestSampleItem {
+  title: string
+  author: string
+}
+
+export interface ImportListTestResponse {
+  succeeded: boolean
+  errorMessage?: string | null
+  sampleItems: ImportListTestSampleItem[]
+}
+
+/**
+ * Filter profile -- mirrors the Python `FilterProfile` dataclass in
+ * `goodreads_bridge/filters.py` but with camelCase fields for TS.
+ */
+export interface FilterProfile {
+  id: number
+  name: string
+
+  /**
+   * Stable slug set by the first-startup seeder (e.g. `readarr-parity`).
+   * `null` on user-created profiles; UIs can use this to flag a profile as system-seeded.
+   */
+  seedSlug?: string | null
+
+  // ---- Pre-resolve filters (cheap; GoodreadsItem only) ----
+  skipPartsAndSets: boolean
+  titleExcludePatterns: string[]
+  authorExcludePatterns: string[]
+
+  // ---- Cheap post-resolve filters (ResolveResult metadata) ----
+  requireAudibleAsin: boolean
+
+  // ---- Deep post-resolve filters (one extra Audible metadata call) ----
+  deepFilterEnabled: boolean
+  allowAbridged: boolean
+  minRuntimeHours: number
+  maxRuntimeHours: number
+  minPublicationYear: number
+  maxPublicationYear: number
+  allowedLanguages: string[]
+  excludedPublishers: string[]
+  excludedNarrators: string[]
+  excludedGenres: string[]
+  includedGenres: string[]
+  minAudibleRating: number
+  /**
+   * Minimum number of Audible ratings required before the average-rating filter kicks in.
+   * Guards against noise from titles with a tiny sample size. 0 = no minimum.
+   */
+  minAudibleNumRatings: number
+
+  // ---- Throttling ----
+  maxBooksPerSync: number
+
+  createdAt: string
+  updatedAt: string
+}
+
+export type CreateFilterProfileRequest = Omit<FilterProfile, 'id' | 'seedSlug' | 'createdAt' | 'updatedAt'>
+export type UpdateFilterProfileRequest = CreateFilterProfileRequest

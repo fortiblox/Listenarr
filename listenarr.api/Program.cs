@@ -921,6 +921,23 @@ catch (Exception ex) when (ex is not OperationCanceledException && ex is not Out
     // so developers can run `dotnet ef database update` manually if needed.
     Log.Logger.Error(ex, "[Startup] Failed to apply EF Core migrations at startup. You can run 'dotnet ef database update' manually to apply migrations.");
 }
+
+// Seed filter profiles that ship as part of the Import Lists feature. Idempotent — the seeder
+// only inserts when the named profile doesn't already exist.
+try
+{
+    using var seedScope = app.Services.CreateScope();
+    var filterProfiles = seedScope.ServiceProvider.GetRequiredService<Listenarr.Application.Repositories.IFilterProfileRepository>();
+    var seedLogger = seedScope.ServiceProvider
+        .GetRequiredService<ILoggerFactory>()
+        .CreateLogger("Listenarr.Api.Services.ImportLists.FilterProfileSeeder");
+    await Listenarr.Api.Services.ImportLists.FilterProfileSeeder.EnsureSeededAsync(filterProfiles, seedLogger);
+}
+catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)
+{
+    Log.Logger.Warning(ex, "[Startup] Failed to seed default filter profiles; Import Lists feature will still work but must create profiles manually");
+}
+
 // Warn loudly when authentication is disabled. This mode is convenient for trusted LAN use
 // but unsafe for direct internet exposure without an external auth layer.
 try

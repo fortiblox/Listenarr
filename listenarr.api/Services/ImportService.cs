@@ -141,6 +141,16 @@ namespace Listenarr.Api.Services
 
                 var metadataForNaming = namingMetadata ?? BuildNamingMetadata(null, extractedMetadata, metadata.Title);
 
+                // Resolve the effective output root ONCE for this import: settings.OutputPath
+                // takes precedence; otherwise fall back to the default RootFolder, then any
+                // configured RootFolder, and only as a last resort the legacy `./completed`
+                // relative path. Without this cascade, a fresh install with RootFolders but
+                // no OutputPath silently writes to a relative `./completed` under the
+                // container cwd, which the file-mover then cannot create — producing the
+                // "NoImportableFiles" symptom across every download. See ImportService
+                // unit tests for the matrix.
+                var effectiveOutputRoot = await ResolveEffectiveOutputRootAsync(settings, ct).ConfigureAwait(false);
+
                 // If linked to an audiobook, prevent importing worse quality than existing files
                 if (audiobookId != null)
                 {
@@ -222,7 +232,7 @@ namespace Listenarr.Api.Services
                     { "ChapterNumber", metadataForNaming.TrackNumber?.ToString() ?? string.Empty }
                 };
 
-                string basePathForFile = settings.OutputPath; // default
+                string basePathForFile = effectiveOutputRoot;
                 string filenamePattern = filePattern;
                 var usingAudiobookBasePath = false;
 
@@ -262,7 +272,14 @@ namespace Listenarr.Api.Services
                     }
                 }
 
-                if (string.IsNullOrWhiteSpace(basePathForFile)) basePathForFile = "./completed";
+                if (string.IsNullOrWhiteSpace(basePathForFile))
+                {
+                    basePathForFile = "./completed";
+                    _logger.LogWarning(
+                        "ImportSingleFile: no OutputPath, no default RootFolder, and no explicit audiobook BasePath for download {DownloadId}. " +
+                        "Falling back to relative path '{Fallback}'. Configure a RootFolder in Settings to avoid this.",
+                        LogRedaction.SanitizeText(downloadId), basePathForFile);
+                }
 
                 if (string.IsNullOrWhiteSpace(folderPattern) && string.IsNullOrWhiteSpace(filenamePattern))
                 {
@@ -411,6 +428,58 @@ namespace Listenarr.Api.Services
                     return c!;
                 return string.Empty;
             }
+        }
+
+        /// <summary>
+        /// Resolves the root directory into which a file should be imported when neither the
+        /// target audiobook's <see cref="Audiobook.BasePath"/> nor the global
+        /// <see cref="ApplicationSettings.OutputPath"/> are populated. Priority order:
+        /// 1) settings.OutputPath when non-empty (explicit operator config);
+        /// 2) the <see cref="RootFolder"/> flagged <see cref="RootFolder.IsDefault"/>;
+        /// 3) any configured RootFolder (first returned by the repository);
+        /// 4) empty string — the caller logs a warning and falls back to `./completed`.
+        /// </summary>
+        /// <remarks>
+        /// Resolved inside a fresh DI scope because <see cref="ImportService"/> is itself
+        /// registered as a scoped service and we don't want to take a hard ctor dep on
+        /// <see cref="IRootFolderRepository"/> (the compatibility constructor above is still
+        /// used by older tests that don't know about RootFolders).
+        /// </remarks>
+        private async Task<string> ResolveEffectiveOutputRootAsync(ApplicationSettings settings, CancellationToken ct)
+        {
+            if (!string.IsNullOrWhiteSpace(settings.OutputPath))
+            {
+                return settings.OutputPath;
+            }
+
+            try
+            {
+                using var scope = _scopeFactory.CreateScope();
+                var rootFolders = scope.ServiceProvider.GetService<IRootFolderRepository>();
+                if (rootFolders == null)
+                {
+                    return string.Empty;
+                }
+
+                var defaultRoot = await rootFolders.GetDefaultAsync().ConfigureAwait(false);
+                if (defaultRoot != null && !string.IsNullOrWhiteSpace(defaultRoot.Path))
+                {
+                    return FileUtils.NormalizeStoredPath(defaultRoot.Path);
+                }
+
+                var all = await rootFolders.GetAllAsync().ConfigureAwait(false);
+                var first = all?.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r.Path));
+                if (first != null)
+                {
+                    return FileUtils.NormalizeStoredPath(first.Path);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException && ex is not OutOfMemoryException && ex is not StackOverflowException)
+            {
+                _logger.LogDebug(ex, "ResolveEffectiveOutputRoot: RootFolder lookup failed; caller will fall back to legacy default.");
+            }
+
+            return string.Empty;
         }
 
         public async Task<List<ImportResult>> ImportFilesFromDirectoryAsync(string downloadId, int? audiobookId, IEnumerable<string> files, ApplicationSettings settings, CancellationToken ct = default)
@@ -625,7 +694,18 @@ namespace Listenarr.Api.Services
                             }
                             catch (Exception caughtEx_6) when (caughtEx_6 is not OperationCanceledException && caughtEx_6 is not OutOfMemoryException && caughtEx_6 is not StackOverflowException) { destDirForFile = string.Empty; }
                         }
-                        if (string.IsNullOrWhiteSpace(destDirForFile)) destDirForFile = settings.OutputPath ?? "./completed";
+                        if (string.IsNullOrWhiteSpace(destDirForFile))
+                        {
+                            destDirForFile = await ResolveEffectiveOutputRootAsync(settings, ct).ConfigureAwait(false);
+                            if (string.IsNullOrWhiteSpace(destDirForFile))
+                            {
+                                destDirForFile = "./completed";
+                                _logger.LogWarning(
+                                    "ImportFilesFromDirectory: no OutputPath, no default RootFolder, and no explicit audiobook BasePath for download {DownloadId}. " +
+                                    "Falling back to relative path '{Fallback}'. Configure a RootFolder in Settings to avoid this.",
+                                    LogRedaction.SanitizeText(downloadId), destDirForFile);
+                            }
+                        }
 
                         // Build naming metadata: prefer audiobook metadata when available, otherwise use extracted candidate metadata
                         var namingMetadata = BuildNamingMetadata(abForNaming, candidateMetadata, Path.GetFileNameWithoutExtension(file));

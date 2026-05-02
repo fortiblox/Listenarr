@@ -25,8 +25,7 @@ public class ManualImportItemDto
 
     [JsonPropertyName("fullPath")]
     [Required]
-    public string? FullPath
-    {
+    public string? FullPath {
         get;
         set
         {
@@ -41,9 +40,18 @@ public class ManualImportItemDto
                 throw new ArgumentException("Path is empty or contains invalid characters.", nameof(value));
             }
 
-            if (value.Contains("..") || value.Contains("./") || value.Contains(".\\"))
+            // Reject only true path-traversal: '..' or '.' as a *path segment*.
+            // Substring checks like value.Contains("..") falsely reject filenames
+            // such as 'Philip.K..Dick.m4b' that contain double-dot punctuation.
+            var segments = value.Split(
+                new[] { '/', '\\' },
+                StringSplitOptions.RemoveEmptyEntries);
+            foreach (var segment in segments)
             {
-                throw new ArgumentException("Path traversal attempts are not allowed.", nameof(value));
+                if (segment == ".." || segment == ".")
+                {
+                    throw new ArgumentException("Path traversal attempts are not allowed.", nameof(value));
+                }
             }
 
             field = Path.GetFullPath(value);

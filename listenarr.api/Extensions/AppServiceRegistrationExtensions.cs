@@ -17,9 +17,12 @@
  */
 // csharp
 using System;
+using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Listenarr.Api.Services;
+using Listenarr.Api.Services.ImportLists;
+using Listenarr.Api.Services.ImportLists.Providers;
 
 namespace Listenarr.Api.Extensions
 {
@@ -49,6 +52,17 @@ namespace Listenarr.Api.Extensions
             services.AddScoped<ILibraryAddService, LibraryAddService>();
             services.AddScoped<IAuthorMonitoringService, AuthorMonitoringService>();
             services.AddScoped<ISeriesMonitoringService, SeriesMonitoringService>();
+
+            // Import Lists feature: each provider is an explicit scoped registration (no reflection),
+            // mirroring the download-client adapter convention.
+            services.AddScoped<IImportListProvider, GoodreadsListImportListProvider>();
+            services.AddScoped<IImportListSyncService, ImportListSyncService>();
+            services.AddHttpClient(GoodreadsListImportListProvider.HttpClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+                {
+                    AutomaticDecompression = DecompressionMethods.All,
+                    AllowAutoRedirect = true
+                });
             // Metadata extraction limiter to bound concurrent ffprobe calls
             services.AddSingleton<MetadataExtractionLimiter>();
             // Ffmpeg installer: provides a bundled ffprobe binary when not present on the system

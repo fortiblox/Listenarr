@@ -69,6 +69,22 @@
             Quality Profiles
           </button>
           <button
+            @click="router.push({ hash: '#import-lists' })"
+            :class="{ active: activeTab === 'import-lists' }"
+            class="tab-button"
+          >
+            <PhBookmarksSimple />
+            Import Lists
+          </button>
+          <button
+            @click="router.push({ hash: '#filter-profiles' })"
+            :class="{ active: activeTab === 'filter-profiles' }"
+            class="tab-button"
+          >
+            <PhFunnel />
+            Filter Profiles
+          </button>
+          <button
             @click="router.push({ hash: '#notifications' })"
             :class="{ active: activeTab === 'notifications' }"
             class="tab-button"
@@ -158,6 +174,24 @@
           </button>
 
           <button
+            v-if="activeTab === 'import-lists'"
+            @click="importListsRef?.openAddImportList()"
+            class="add-button btn btn-primary"
+          >
+            <PhPlus />
+            Add Import List
+          </button>
+
+          <button
+            v-if="activeTab === 'filter-profiles'"
+            @click="filterProfilesRef?.openAddFilterProfile()"
+            class="add-button btn btn-primary"
+          >
+            <PhPlus />
+            Add Filter Profile
+          </button>
+
+          <button
             v-if="activeTab === 'notifications'"
             @click="notificationsRef?.openWebhookForm()"
             class="add-button btn btn-primary"
@@ -214,6 +248,12 @@
 
       <!-- Quality Profiles Tab -->
       <QualityProfilesTab v-if="activeTab === 'quality-profiles'" ref="qualityProfilesRef" />
+
+      <!-- Import Lists Tab -->
+      <ImportListsTab v-if="activeTab === 'import-lists'" ref="importListsRef" />
+
+      <!-- Filter Profiles Tab -->
+      <FilterProfilesTab v-if="activeTab === 'filter-profiles'" ref="filterProfilesRef" />
 
       <!-- General Settings Tab -->
       <GeneralSettingsTab
@@ -356,7 +396,9 @@ import QualityProfilesTab from '@/views/settings/QualityProfilesTab.vue'
 import DiscordBotTab from '@/views/settings/DiscordBotTab.vue'
 import NotificationsTab from '@/views/settings/NotificationsTab.vue'
 import IndexersTab from '@/views/settings/IndexersTab.vue'
-import { Modal, ModalHeader, ModalFooter } from '@/components/feedback' 
+import ImportListsTab from '@/views/settings/ImportListsTab.vue'
+import FilterProfilesTab from '@/views/settings/FilterProfilesTab.vue'
+import { Modal, ModalHeader, ModalFooter } from '@/components/feedback'
 import DeleteConfirmationModal from '@/components/feedback/DeleteConfirmationModal.vue' 
 import GeneralSettingsTab from '@/views/settings/GeneralSettingsTab.vue'
 import CustomSelect from '@/components/form/CustomSelect.vue'
@@ -375,6 +417,8 @@ import {
   PhX,
   PhCheck,
   PhDownloadSimple,
+  PhBookmarksSimple,
+  PhFunnel,
 } from '@phosphor-icons/vue'
 import { useToast } from '@/services/toastService'
 
@@ -404,7 +448,15 @@ logger.debug(
   (globalThis as unknown as { __vitest?: unknown }).__vitest,
 )
 const activeTab = ref<
-  'rootfolders' | 'indexers' | 'clients' | 'quality-profiles' | 'notifications' | 'bot' | 'general'
+  | 'rootfolders'
+  | 'indexers'
+  | 'clients'
+  | 'quality-profiles'
+  | 'import-lists'
+  | 'filter-profiles'
+  | 'notifications'
+  | 'bot'
+  | 'general'
 >('rootfolders')
 
 const mobileTabOptions = computed(() => [
@@ -412,6 +464,8 @@ const mobileTabOptions = computed(() => [
   { value: 'indexers', label: 'Indexers', icon: PhListMagnifyingGlass },
   { value: 'clients', label: 'Download Clients', icon: PhDownload },
   { value: 'quality-profiles', label: 'Quality Profiles', icon: PhStar },
+  { value: 'import-lists', label: 'Import Lists', icon: PhBookmarksSimple },
+  { value: 'filter-profiles', label: 'Filter Profiles', icon: PhFunnel },
   { value: 'notifications', label: 'Notifications', icon: PhBell },
   { value: 'bot', label: 'Discord Bot', icon: PhGlobe },
   { value: 'general', label: 'General Settings', icon: PhSliders },
@@ -426,6 +480,8 @@ const rootFoldersRef = ref<InstanceType<typeof RootFoldersTab> | null>(null)
 const downloadClientsRef = ref<InstanceType<typeof DownloadClientsTab> | null>(null)
 const qualityProfilesRef = ref<InstanceType<typeof QualityProfilesTab> | null>(null)
 const indexersRef = ref<InstanceType<typeof IndexersTab> | null>(null)
+const importListsRef = ref<InstanceType<typeof ImportListsTab> | null>(null)
+const filterProfilesRef = ref<InstanceType<typeof FilterProfilesTab> | null>(null)
 const notificationsRef = ref<InstanceType<typeof NotificationsTab> | null>(null)
 
 function updateTabOverflow() {
@@ -1046,6 +1102,8 @@ const syncTabFromHash = () => {
     | 'indexers'
     | 'clients'
     | 'quality-profiles'
+    | 'import-lists'
+    | 'filter-profiles'
     | 'notifications'
     | 'bot'
     | 'general'
@@ -1056,6 +1114,8 @@ const syncTabFromHash = () => {
       'indexers',
       'clients',
       'quality-profiles',
+      'import-lists',
+      'filter-profiles',
       'notifications',
       'bot',
       'general',

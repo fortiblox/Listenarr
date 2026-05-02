@@ -164,7 +164,7 @@ public class ManualImportController : ControllerBase
             {
                 var fileCount = orderedItems.Count(f => f.MatchedAudiobookId == item.MatchedAudiobookId);
                 _logger.LogDebug("Importing item {Index}: {Path} for audiobook {AudiobookId}, fileCount: {FileCount}", orderedItems.IndexOf(item), item.FullPath, item.MatchedAudiobookId, fileCount);
-                var result = await ImportFileAsync(item, request.Action, sourceDirectory, usedDestinations, rootFolders, appSettings, fileCount > 1);
+                var result = await ImportFileAsync(item, request.Action, sourceDirectory, usedDestinations, rootFolders, appSettings, fileCount > 1, request.RebuildBasePath);
                 _logger.LogDebug("Import result {Index}: Success={Success}, Destination={Destination}, Error={Error}", orderedItems.IndexOf(item), result.Success, result.DestinationPath, result.Error);
                 results.Add(result);
             }
@@ -214,16 +214,18 @@ public class ManualImportController : ControllerBase
     /// <param name="rootFolders">Previously fetched list of configured root folders (to save DB hits)</param>
     /// <param name="settings">Application settings (to save DB hits)</param>
     /// <param name="hasMultipleFile">Indicates if this file is part of multiple files for a same audiobook</param>
+    /// <param name="rebuildBasePath">When true, discard any existing audiobook.BasePath (and suppress the auto-seed) so the destination is resolved strictly via the naming-pattern cascade — used for re-home / relocation flows.</param>
     /// <returns>Result of the importation</returns>
     /// <exception cref="IOException"></exception>
     private async Task<ManualImportResultDto> ImportFileAsync(
-        ManualImportItemDto item, 
+        ManualImportItemDto item,
         FileAction action,
         string sourceDirectory,
-        HashSet<string> usedDestinations, 
+        HashSet<string> usedDestinations,
         List<RootFolder> rootFolders,
         ApplicationSettings settings,
-        bool hasMultipleFile = false)
+        bool hasMultipleFile = false,
+        bool rebuildBasePath = false)
     {
         try
         {
@@ -257,11 +259,33 @@ public class ManualImportController : ControllerBase
                 return ManualImportResultDto.FailureResult("Source file is not within the requested import path or a configured root folder", item.FullPath);
             }
 
-            // Check if audiobook has a base path
-            if (string.IsNullOrWhiteSpace(audiobook.BasePath))
+            // If the caller asked us to replan, discard any existing BasePath so the
+            // destination resolves strictly via the naming-pattern cascade below.
+            if (rebuildBasePath && !string.IsNullOrWhiteSpace(audiobook.BasePath))
             {
-                audiobook.BasePath = Path.GetDirectoryName(item.FullPath);
-                await PersistAudiobookBasePathAsync(audiobook, audiobook.BasePath);
+                audiobook.BasePath = null;
+                await PersistAudiobookBasePathAsync(audiobook, null);
+            }
+
+            // Seed BasePath only when the source file is already living INSIDE a configured
+            // root folder (i.e. a true "manual import of existing library content" flow). If
+            // the source lives outside every RootFolder — for example in a download client's
+            // completed directory — seeding BasePath to that path poisons
+            // GenerateManualImportPathAsync, which then treats the source as a "custom base
+            // path" and renames files in-place instead of relocating them to the library.
+            // Leaving BasePath empty here lets the downstream pattern resolution fall through
+            // to settings.OutputPath / the default RootFolder cascade. The seed is suppressed
+            // entirely when rebuildBasePath is set, so a re-home operation always runs the
+            // pattern cascade even if the source happens to sit under a root folder.
+            if (!rebuildBasePath && string.IsNullOrWhiteSpace(audiobook.BasePath))
+            {
+                var sourceDir = Path.GetDirectoryName(item.FullPath);
+                if (!string.IsNullOrWhiteSpace(sourceDir)
+                    && rootFolders.Any(r => !string.IsNullOrWhiteSpace(r.Path) && FileUtils.IsPathInsideOf(sourceDir, r.Path)))
+                {
+                    audiobook.BasePath = sourceDir;
+                    await PersistAudiobookBasePathAsync(audiobook, audiobook.BasePath);
+                }
             }
 
             // Extract metadata from the file
@@ -581,6 +605,25 @@ public class ManualImportController : ControllerBase
         if (!relativePath.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
         {
             relativePath += extension;
+        }
+
+        // If neither basePath (audiobook.BasePath) nor settings.OutputPath resolved to an
+        // absolute location, fall through to the configured RootFolder cascade. Without this,
+        // an operator who has RootFolders but no OutputPath winds up with a relative-path
+        // destination that File.Move cannot create from the container cwd, and the import
+        // silently lands in / (or wherever the cwd happens to be).
+        if (string.IsNullOrWhiteSpace(basePath) && !string.IsNullOrWhiteSpace(configuredOutput))
+        {
+            basePath = FileUtils.NormalizeStoredPath(configuredOutput);
+        }
+        if (string.IsNullOrWhiteSpace(basePath))
+        {
+            var defaultRoot = rootFolders.FirstOrDefault(r => r.IsDefault && !string.IsNullOrWhiteSpace(r.Path))
+                              ?? rootFolders.FirstOrDefault(r => !string.IsNullOrWhiteSpace(r.Path));
+            if (defaultRoot != null)
+            {
+                basePath = FileUtils.NormalizeStoredPath(defaultRoot.Path);
+            }
         }
 
         return string.IsNullOrWhiteSpace(basePath)

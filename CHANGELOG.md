@@ -5,6 +5,34 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Import Lists (Readarr-parity port):** scheduled ingestion of public book lists into the library, starting with a Goodreads Listopia provider.
+  - New REST surface under `/api/v1/importlist` (CRUD, `GET /schema`, `POST /test`, `POST /{id}/test`, `POST /{id}/sync`, `GET /{id}/logs`) and `/api/v1/filterprofile` (CRUD + `GET /default`).
+  - Goodreads provider attempts the iOS-app XML endpoint with the same spoofed headers Readarr uses, then falls back to HtmlAgilityPack scraping when Goodreads returns 403/404.
+  - Three-stage filter pipeline (pre-resolve title/author regex + boxed-set detection, cheap post-resolve ASIN gate, optional deep filter on runtime/year/language/publisher/narrator/genre). Ported line-for-line from the validated `goodreads_bridge/filters.py` reference implementation.
+  - Per-list sync cadence (`SyncIntervalHours`, default 24) with a single `ImportListSyncBackgroundService` sweeping every 10 minutes.
+  - Sync audit trail in `ImportListSyncLogs` — one row per run with counters for Fetched / Added / Exists / Filtered / Missed / Failed.
+  - Two filter profiles are seeded on first startup: `readarr-parity` (Readarr defaults) and `audiobook-strict` (deep-filter preset with 1h runtime floor, English-only, 3.5★ minimum, 500-per-sync cap).
+  - Full xUnit coverage in `tests/Listenarr.Api.Tests/ImportLists/`: `FilterEvaluatorTests.cs` (parity with the Python reference + rating filter semantics), `GoodreadsListImportListProviderTests.cs` (iOS + HTML parse + fetch paths), `ImportListSyncServiceTests.cs` (happy / dedupe / filter / error / concurrency paths), `ImportListsControllerTests.cs` (CRUD + schema + sync trigger + secret handling + provider-type lock), `ImportListSettingsValidatorTests.cs`, `EfImportListSyncLogRepositoryTests.cs` (atomic lease + stale reaper), `FilterProfileStrictJsonTests.cs`, `FilterProfilesControllerSeededDeleteTests.cs`.
+  - EF migration `20260423210213_AddImportLists` creates `ImportLists`, `FilterProfiles`, `ImportListSyncLogs` with usual FK + index conventions, plus two partial unique indexes (SQLite `WHERE` clauses): `IX_FilterProfiles_SeedSlug` (enforces slug uniqueness only for non-null slugs) and `IX_ImportListSyncLogs_ActiveByList` (enforces single-flight sync per list).
+- **Audible metadata — rating fields:** `AudibleBookMetadata` and `AudibleBookResponse` now carry `AverageRating` (double?) and `NumRatings` (int?), parsed from `product.rating.overall_distribution.{average_rating, num_ratings}`. The `rating` response group was already in `AudibleService.DefaultBookResponseGroups`, so no extra HTTP cost — we were just dropping the fields. Used by Import Lists' deep filter (`MinAudibleRating`, new `MinAudibleNumRatings` sample-size gate) to reject low-sample-size noise.
+
+### Security & correctness
+- **Import Lists — no silent passes or bandaids:**
+  - `MinAudibleRating` now evaluates against real Audible data; if rating data is missing on a title where the profile requires it, the item fails with reason `"no Audible rating data"` (previous WIP silently passed).
+  - `FilterProfile.DeserializeStringList` throws on corrupt JSON instead of coercing to empty list (an empty `AllowedLanguages` silently widens the filter — unacceptable).
+  - `CompiledFilterProfile.Compile` throws on malformed regex (previous WIP silently dropped, widening the filter). Save-time validation in `FilterProfilesController` uses `FilterEvaluator.ValidatePatterns` so a bad pattern is rejected with a `ValidationProblemDetails` 400 before reaching the DB.
+  - `ImportListProviderBase.BindSettings` throws on corrupt settings JSON instead of returning empty settings.
+- **Import Lists — concurrent-sync safety:** A partial unique index on `ImportListSyncLogs (ImportListId) WHERE CompletedAt IS NULL` enforces at most one in-flight sync per list at the DB layer. `IImportListSyncLogRepository.TryBeginSyncAsync` atomically opens the log or returns null when contended; the controller surfaces as `409 Conflict` and the background sweeper logs-and-skips. A stale-sync reaper closes orphaned logs older than six hours on every sweep so a crashed process doesn't wedge future runs.
+- **Import Lists — secret handling:** `ImportListSettingField.IsSecret` marks credential-bearing fields; responses mask them to the empty-string sentinel (`ImportListsController.MaskSecrets`), and `Update` preserves the stored value when the caller submits an empty string for a secret key (`MergeSettingsPreservingSecrets`) — round-tripping a masked form never erases the credential.
+- **Import Lists — save-time validation:** DataAnnotations on request DTOs (`[Required]`, `[Range(1, 8760)]` on `SyncIntervalHours`, `[StringLength]`), plus cross-field service validation for `FilterProfileId`, `QualityProfileId`, `RootFolderPath` existence in the respective repositories. Unknown provider settings keys rejected via `ImportListSettingsValidator.Validate` against `IImportListProvider.SettingsSchema`. All errors surface as RFC 7807 `ValidationProblemDetails` with per-field arrays.
+- **Import Lists — immutable `ProviderType`:** `PUT /api/v1/importlist/{id}` rejects `ProviderType` changes on an existing list. The settings bag is provider-specific; rebinding under a different provider would silently corrupt or drop fields. Operators must delete + recreate to switch provider.
+- **Import Lists — seeded profile protection:** `FilterProfile.SeedSlug` is set by the seeder; `DELETE /api/v1/filterprofile/{id}` returns `409 Conflict` when the profile carries a slug. The seeder is slug-keyed (not name-keyed), so renaming a seeded profile is safe — the seeder won't re-create it under the old name on next startup. FK `ImportLists.FilterProfileId → FilterProfiles.Id` uses `ON DELETE SET NULL` for user-owned profiles so their deletion cleanly detaches referencing lists instead of leaving dangling IDs.
+- **Import Lists — observability:** Every log call inside a sync run is scoped with `SyncRunId` / `ImportListId` / `ImportListName` / `Provider` / `SyncLogId` via `ILogger.BeginScope` (Serilog flows these into events automatically). Sync-log counters are checkpointed every 25 processed items so long runs' progress is visible in real time.
+- **Frontend — shared error handling:** New `fe/src/utils/apiErrors.ts` parses RFC 7807 `ValidationProblemDetails` out of backend errors and classifies them (`validation` / `conflict` / `unauthorized` / `forbidden` / `not-found` / `rate-limited` / `network` / `unknown`). `ImportListsTab` surfaces `409 Conflict` distinctly on sync triggers ("Sync already in progress"); form modals show per-field validation detail.
+
 ## [0.2.71] - 2026-04-17
 
 ### Added

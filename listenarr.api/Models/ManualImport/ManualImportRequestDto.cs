@@ -35,6 +35,17 @@ public class ManualImportRequestDto
     [JsonPropertyName("cleanupEmptySourceFolders")]
     public bool CleanupEmptySourceFolders { get; set; }
 
+    /// <summary>
+    /// When true, discard any existing audiobook.BasePath before resolving the
+    /// destination so the file is re-placed strictly via the naming-pattern
+    /// cascade. Intended for re-home operations after a misconfigured pattern
+    /// or a prior bulk import has left audiobooks in the wrong on-disk layout.
+    /// Default false preserves the existing "keep the user's custom folder"
+    /// behaviour for standard manual imports.
+    /// </summary>
+    [JsonPropertyName("rebuildBasePath")]
+    public bool RebuildBasePath { get; set; }
+
     [JsonPropertyName("items")]
     public List<ManualImportItemDto>? Items { get; set; }
 }

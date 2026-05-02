@@ -14,8 +14,22 @@ EXPOSE 4545
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
+
+# Layer-cache friendly restore: copy the full set of inputs MSBuild actually
+# needs to resolve `TargetFramework`, package versions, and project references,
+# then run restore once. Only re-runs the restore layer when one of these files
+# actually changes. Previously this step copied only the api csproj and
+# silently produced `TargetFramework=''` because Directory.Build.props and
+# the sibling project files were absent.
+COPY ["global.json", "./"]
+COPY ["Directory.Build.props", "./"]
+COPY ["Directory.Packages.props", "./"]
+COPY ["listenarr.domain/Listenarr.Domain.csproj", "listenarr.domain/"]
+COPY ["listenarr.application/Listenarr.Application.csproj", "listenarr.application/"]
+COPY ["listenarr.infrastructure/Listenarr.Infrastructure.csproj", "listenarr.infrastructure/"]
 COPY ["listenarr.api/Listenarr.Api.csproj", "listenarr.api/"]
 RUN dotnet restore "listenarr.api/Listenarr.Api.csproj"
+
 COPY . .
 WORKDIR "/src/listenarr.api"
 # Ensure Node.js is available in the build image so MSBuild targets that run
@@ -48,9 +62,20 @@ RUN apt-get update \
 	&& npm install -g npm@11.12.1 --prefix /usr/local \
 	&& rm -rf /usr/lib/node_modules/npm \
 	&& rm -f /usr/bin/npm /usr/bin/npx \
-	&& npm install --prefix /usr/local/lib/node_modules/npm --no-save --no-package-lock picomatch@4.0.4 \
+	# Overwrite the bundled picomatch 4.0.3 (CVE-2026-33671/33672) with 4.0.4
+	# by pulling the registry tarball directly. Running
+	# `npm install picomatch@4.0.4` inside npm's own source tree fails because
+	# npm's package.json references workspace-internal packages (e.g.
+	# @npmcli/docs) that don't resolve from the public registry.
+	&& PICOMATCH_DIR=/usr/local/lib/node_modules/npm/node_modules/picomatch \
+	&& if [ -d "$PICOMATCH_DIR" ]; then \
+		rm -rf "$PICOMATCH_DIR" \
+		&& mkdir -p "$PICOMATCH_DIR" \
+		&& curl -fsSL https://registry.npmjs.org/picomatch/-/picomatch-4.0.4.tgz \
+			| tar -xz --strip-components=1 -C "$PICOMATCH_DIR"; \
+	fi \
 	&& node --version \
-	&& npm --version \
+	&& /usr/local/bin/npm --version \
 	&& rm -rf /var/lib/apt/lists/*
 
 # Use the gosu binary built above instead of the apt package.

@@ -46,6 +46,9 @@ namespace Listenarr.Infrastructure.Models
         public DbSet<AuthorCacheEntry> AuthorCacheEntries { get; set; }
         public DbSet<SeriesCacheEntry> SeriesCacheEntries { get; set; }
         public DbSet<UserSession> UserSessions { get; set; }
+        public DbSet<ImportList> ImportLists { get; set; }
+        public DbSet<FilterProfile> FilterProfiles { get; set; }
+        public DbSet<ImportListSyncLog> ImportListSyncLogs { get; set; }
 
         public ListenArrDbContext(DbContextOptions<ListenArrDbContext> options)
             : base(options)

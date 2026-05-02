@@ -751,6 +751,7 @@ namespace Listenarr.Api.Tests
             public Task<bool> DeleteAsync(Audiobook audiobook) { return Task.FromResult(_store.Remove(audiobook)); }
             public Task<bool> DeleteByIdAsync(int id) { var a = _store.FirstOrDefault(x => x.Id == id); if (a == null) return Task.FromResult(false); _store.Remove(a); return Task.FromResult(true); }
             public Task<List<Audiobook>> GetAllAsync() => Task.FromResult(_store.ToList());
+            public Task<List<Audiobook>> GetAllNoFilesAsync() => Task.FromResult(_store.ToList());
             public Task<Audiobook?> GetByAsinAsync(string asin) => Task.FromResult(_store.FirstOrDefault(a => a.Asin == asin));
             public Task<Audiobook?> GetByIdAsync(int id) => Task.FromResult(_store.FirstOrDefault(a => a.Id == id));
             public Task<Audiobook?> GetByIsbnAsync(string isbn) => Task.FromResult(_store.FirstOrDefault(a => a.Isbn != null && a.Isbn.Contains(isbn)));
